@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.env
+trabajo/
+modelos/
+eval/
+*.safetensors
+*.pt
+*.npy
+*.jsonl
+*.jsonl.gz

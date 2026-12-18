@@ -1,0 +1,11 @@
+# usar BLOQ (cargar, generar, calibrar, empaquetar, evaluar)
+torch>=2.4
+transformers>=5.0
+safetensors>=0.4
+numpy
+huggingface_hub
+# entrenar expertos
+bitsandbytes>=0.43     # AdamW de 8 bits (sin él, AdamW normal: más memoria)
+# opcionales
+# vllm                 # redactor y respuestas generales más rápidos en entrenar_experto.py
+# peft                 # evaluar.py --adaptador (comparar con una LoRA)

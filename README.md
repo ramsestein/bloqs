@@ -1,20 +1,21 @@
-# BLOQ
+<p align="center"><img src="docs/img/cabecera.svg" alt="Proyecto BLOQs: modelos de IA a medida, montados con piezas compartidas" width="100%"></p>
 
-BLOQ es un modelo de lenguaje hecho por piezas:
+> **BLOQs** permite enseñar a un modelo de lenguaje médico lo que sabe un servicio, un hospital o una fuente, **sin que sus textos salgan de donde están**. Cada uno entrena un **bloque** pequeño con sus textos; los bloques se montan, como piezas, sobre un modelo común abierto. Este repositorio es el código de **BLOQ_v0**, el primer modelo montado así, y las herramientas para hacer, calibrar y empaquetar bloques.
 
-- **el ancla**: un modelo base congelado, ahora Qwen3-8B;
-- **los expertos**: copias del FFN de un tramo de capas del ancla. Cada experto se afina con los textos de **un** dominio;
-- **un enrutador**: decide, para cada petición, qué expertos usar y con qué peso.
+## Las piezas
 
-Cada experto se entrena por separado: en otro momento, en otra máquina, incluso en otra institución. Después se juntan sin reentrenar nada. Se pueden añadir expertos al modelo y se pueden quitar.
+<p align="center"><img src="docs/img/piezas.svg" alt="Ancla, bloque de área, enrutador y bloque de tarea" width="100%"></p>
 
-**BLOQ_v0** es el primer modelo de prueba:
+| Pieza | Qué es | Quién la hace | Con qué |
+|---|---|---|---|
+| **Ancla** | Un modelo abierto, igual para todos y congelado: hoy Qwen3-8B. Pone el idioma y el conocimiento general. | Nadie: es común | No se entrena |
+| **Bloque de área** | Una copia del FFN de las capas 8–27 del ancla, afinada con los textos de **un** dominio (~3.000 M de parámetros, ~6 GB). | Cada hospital o persona, en su equipo | Texto sin etiquetar del área |
+| **Enrutador** | Decide, para cada petición, qué bloques usar y con qué peso. | Se calibra por tarea | Preguntas de validación |
+| **Bloque de tarea** | Un adaptador que enseña un trabajo («informe → JSON»). *Todavía no está en BLOQ_v0.* | Cualquiera | Ejemplos de entrada y salida |
 
-- 11 expertos de áreas médicas;
-- tramo de capas 8–27 de Qwen3-8B;
-- 41,4 B de parámetros guardados, de los que ~14 B están activos con 2 expertos.
+En el código, un bloque de área se llama **experto**: `entrenar_experto.py`, `--expertos`, `experto.json`.
 
-Se carga y se ejecuta como cualquier modelo de `transformers`.
+**BLOQ_v0** junta el ancla, **11 bloques de áreas médicas** y el enrutador: 41,4 B de parámetros guardados, ~14 B activos con 2 bloques. Se carga y se ejecuta como cualquier modelo de `transformers`.
 
 ```python
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -25,10 +26,10 @@ x = tok.apply_chat_template([{"role": "user", "content": "¿Qué fármacos prolo
                             enable_thinking=False, return_tensors="pt", return_dict=True).to(m.device)
 y = m.generate(**x, max_new_tokens=300)
 print(tok.decode(y[0, x["input_ids"].shape[1]:], skip_special_tokens=True))
-print(m.bloq_ultimo["pesos"])           # qué expertos eligió el enrutador y con qué peso
+print(m.bloq_ultimo["pesos"])           # qué bloques eligió el enrutador y con qué peso
 ```
 
-Hace falta `trust_remote_code=True`: el código del modelo (`configuration_bloq.py`, `modeling_bloq.py`) va dentro de la carpeta del modelo. Sin esa opción, la carga falla porque `model_type` es `bloq`. El modelo funciona con `generate`, con caché, con lotes con relleno a la izquierda y con `device_map="auto"`.
+Hace falta `trust_remote_code=True`: el código del modelo (`configuration_bloq.py`, `modeling_bloq.py`) va dentro de la carpeta del modelo. Funciona con `generate`, con caché, con lotes con relleno a la izquierda y con `device_map="auto"`.
 
 | Método | Qué hace |
 |---|---|
@@ -37,27 +38,31 @@ Hace falta `trust_remote_code=True`: el código del modelo (`configuration_bloq.
 | `m.bloq_fijar({"farmacologia": 0.75})` | pesos fijados a mano (un dict, o un tensor `[N]` o `[B, N]`) |
 | `m.bloq_ultimo` | la evidencia y los pesos de la última petición |
 
-## Cómo funciona
+## Cómo se montan
 
-En cada capa del tramo, el FFN se sustituye por una mezcla, calculada en fp32:
+<p align="center"><img src="docs/img/montaje.svg" alt="Los bloques de área se mezclan con el FFN del ancla en las capas 8 a 27" width="100%"></p>
+
+En cada capa del tramo 8–27, la atención queda intacta y el FFN se sustituye por una mezcla, calculada en fp32:
 
 ```
-y = ancla(x) + w · Σᵢ pᵢ · (expertoᵢ(x) − ancla(x))
+y = ancla(x) + w · Σᵢ pᵢ · (bloqueᵢ(x) − ancla(x))
 ```
 
-El enrutador por **evidencia** decide los pesos en tres pasos:
+El enrutador por **evidencia** decide los pesos `pᵢ`:
 
-1. Antes de generar, mide con cada experto, de uno en uno, el log p medio del mensaje del usuario. Para eso hace N pasadas del prompt, una por experto.
+1. Antes de generar, mide con cada bloque, de uno en uno, el log p medio del mensaje del usuario: el bloque que mejor «reconoce» el mensaje es el que más sabe de él. Son N pasadas del prompt, una por bloque.
 2. Reparte con `softmax(evidencia / τ)`.
 3. Se queda con los `k` mejores, renormaliza y multiplica por `w`.
 
-Los pesos se fijan una vez por secuencia, con el prompt. Al generar ya no cambian.
+Los pesos se fijan una vez por secuencia, con el mensaje; al generar ya no cambian, y solo se calculan los `k` bloques elegidos. `τ`, `k` y `w` se calibran para cada tarea (ver `calibrar.py`) y quedan en `config.json`. Los de partida de BLOQ_v0 son τ = 0,0949, k = 2 y w = 0,75.
 
-Los parámetros del enrutador (`τ`, `k`, `w`) se calibran con preguntas de validación de la tarea (ver `calibrar.py`) y quedan en `config.json`. En BLOQ_v0, los de partida son τ = 0,0949, k = 2 y w = 0,75.
+## Del texto al modelo
 
-## Los tres pasos: experto → calibrar → empaquetar
+<p align="center"><img src="docs/img/flujo.svg" alt="Entrenar un bloque, calibrar, empaquetar y usar" width="100%"></p>
 
-### 1. Entrenar un experto: `entrenar_experto.py`
+Cada bloque se entrena por separado, cuando y donde su autor puede. Solo el bloque de área necesita los textos, y esos textos no salen del equipo donde se entrena: lo que sale es la pieza, un archivo de pesos con su ficha.
+
+### 1. Entrenar un bloque de área: `entrenar_experto.py`
 
 ```bash
 python entrenar_experto.py todo --salida trabajo/cardio --nombre cardiorrespiratorio \
@@ -151,7 +156,7 @@ Escribe una carpeta de modelo de Hugging Face completa:
 
 La carpeta se puede subir tal cual al Hub, o copiarla a otra máquina.
 
-### Evaluar: `evaluar.py`
+### 4. Usar y evaluar: `evaluar.py`
 
 ```bash
 python evaluar.py --modelo modelos/BLOQ_v0 --tarea tareas/test.jsonl --salida eval/bloq.json
@@ -173,55 +178,65 @@ Otras opciones:
 - `--adaptador` pone una LoRA (peft) encima, para comparar con otros modelos;
 - sirve también para cualquier modelo causal que no sea BLOQ.
 
-## Lo que podemos decir (y lo que todavía no)
+## Lo que hemos medido, y lo que no
 
-Este es el primer intento. Las cifras de BLOQ_v0 las da su ficha (`README.md` del modelo empaquetado), con IC 95 %.
+<p align="center"><img src="docs/img/resultados.svg" alt="Acierto en las 11 áreas y coste de entrenar un área" width="100%"></p>
 
-**Medido** (fase 1, 18-12-2026). Preguntas tipo test de 11 áreas médicas, sacadas de literatura abierta, en español e inglés. Las cifras son de acierto (%) con IC 95 %.
+Medido en la fase 1 (diciembre de 2026), con preguntas tipo test de 11 áreas médicas sacadas de literatura abierta, en español e inglés. Acierto en %, con IC 95 %.
 
 | Comparación | Resultado |
 |---|---|
-| Expertos + enrutador frente al ancla Qwen3-8B (todas las áreas) | 64,2 frente a 62,3: **+2,0 [+1,2, +2,7]** |
-| Frente a ALIA-40b sin afinar (todas las áreas) | 64,2 frente a 59,3: **+4,9** (~2,9 los pone Qwen y ~2,0 los expertos) |
-| Misma base y mismos textos: 11 expertos frente a una LoRA de Qwen3-8B | expertos +2,0 con 7,6 GPU-h; LoRA −0,0 con 26,5 GPU-h |
-| Mismos textos de un área (ciencias básicas, 872 preguntas): Qwen + experto frente a ALIA-40b + LoRA (con KL) | **+3,9 [0,0, +7,9]** |
-| Lo que gana el experto menos lo que gana la LoRA de ALIA, en esa área | +2,2 [−1,0, +5,7]; **en español el experto gana +5,5 [+2,5, +8,8]** y la LoRA +0,9 |
-| Coste de entrenar esa área con los mismos ~20 M de tokens | **experto 0,70 GPU-h frente a LoRA de ALIA-40b 7,10 GPU-h (~10 veces menos)** |
+| BLOQ_v0 frente a su ancla, Qwen3-8B (las 11 áreas) | 64,2 frente a 62,3: **+2,0 [+1,2, +2,7]** |
+| BLOQ_v0 frente a ALIA-40b sin afinar (las 11 áreas) | 64,2 frente a 59,3: **+4,9** (~2,9 los pone Qwen y ~2,0 los bloques) |
+| Misma base y mismos textos: 11 bloques frente a una LoRA de Qwen3-8B | bloques +2,0 con 7,6 GPU-h; LoRA −0,0 con 26,5 GPU-h |
 
-Qué permite vender esto:
+**Frente a un modelo grande afinado: la LoRA de un solo tema.** Para comparar con el mismo tipo de afinado en un modelo de tamaño parecido, se entrenó una LoRA de ALIA-40b (con KL) **solo con el texto de un tema**, ciencias básicas: el mismo texto que vio el bloque de ese tema. Se mide en las 872 preguntas de ese tema.
 
-- **Coste: sí.** Con el mismo texto, un experto cuesta ~10 veces menos que una LoRA sobre un modelo de 40B y rinde igual o algo más. Hay que decir "en nuestra implementación": parte de la diferencia viene de cómo está programado cada entrenamiento.
-- **Rendimiento: "ligeramente mejor", con matices.** Frente al 40B sin afinar, la ventaja es clara (+4,9). Frente al 40B afinado con los mismos textos, solo se midió un área: +3,9 [0,0, +7,9], justo en el límite. La ventaja del experto se ve con claridad **en español**.
-- **Comparación pendiente.** La LoRA de ALIA-40b de las 11 áreas se entrenó sin KL y salió rota (53,8 %). No sirve para comparar.
+| En ciencias básicas | Resultado |
+|---|---|
+| Qwen3-8B + bloque del tema frente a ALIA-40b + LoRA del tema | **+3,9 [0,0, +7,9]** |
+| Lo que gana cada uno sobre su base | bloque +2,2 [−0,2, +4,8]; LoRA +0,0 [−2,2, +2,2] |
+| …en español | bloque **+5,5 [+2,5, +8,8]**; LoRA +0,9 |
+| Coste de entrenar el tema (~20 M tokens) | **bloque 0,70 GPU-h; LoRA de ALIA-40b 7,10 GPU-h (~10 veces menos)** |
 
-**No es todavía una victoria general.** La mejora es pequeña y se ha medido en preguntas sintéticas generadas por un LLM. Faltan:
+Lo que se puede afirmar:
 
-- benchmarks externos más amplios;
-- evaluación humana;
-- un 40B afinado (con KL) en todas las áreas;
-- comparar con más rivales.
+- **Coste.** Con el mismo texto, un bloque cuesta unas 10 veces menos de entrenar que una LoRA sobre un modelo de 40B, y rinde igual o algo más. Parte de la diferencia viene de nuestra implementación de cada entrenamiento.
+- **Rendimiento.** Ligeramente mejor que el 40B: con claridad frente al 40B sin afinar (+4,9); frente al 40B afinado con la LoRA de un solo tema, +3,9 en el límite de la significación. La ventaja del bloque se ve con claridad **en español**.
 
-**Protección de datos: qué es defendible y qué no.**
+Lo que falta: la LoRA de ALIA-40b con las 11 áreas a la vez se entrenó sin KL y salió rota (53,8 %), así que no sirve de comparación; un 40B afinado con KL en todas las áreas, benchmarks externos más amplios, más rivales y evaluación humana. Las preguntas son sintéticas, generadas por un LLM a partir de literatura abierta.
 
-Defendible hoy:
+## Crece por piezas
 
-- **Los datos de un dominio viven en un experto concreto e identificable.** Si hay que retirar unos datos (derecho al olvido, fin de un convenio), se quita ese experto y el modelo sigue funcionando sin reentrenar nada.
-- **Cada experto se puede entrenar dentro de la institución dueña de los datos.** Solo sale la pieza: un archivo de pesos con su ficha.
-- **El ancla no se toca.** Todo lo aprendido está en los expertos, y se puede auditar experto a experto.
+<p align="center"><img src="docs/img/al_dia.svg" alt="Añadir un bloque nuevo o retirar uno sin rehacer el modelo" width="100%"></p>
 
-**No medido todavía: que un experto "memorice menos".** Un FFN afinado *puede* memorizar texto literal. Antes de afirmarlo hay que medirlo con dos pruebas:
+No hay que reentrenar todo para mejorar: se añade o se cambia un bloque y se vuelve a calibrar el enrutador. Un bloque que falla se retira sin tocar el resto. Lo mismo vale para el conocimiento que caduca: una guía nueva es un bloque nuevo. *Está medido que un bloque nuevo aporta sin reentrenar nada más; falta medir si corrige lo que el ancla ya sabía y ha dejado de valer.*
 
-- **canarios**: frases únicas insertadas en el corpus, para ver si el modelo las reproduce;
-- **ataque de pertenencia** (membership inference): ver si se puede saber qué textos estaban en el entrenamiento.
+## Privacidad: qué se puede decir
 
-Las dos se comparan con una LoRA del modelo grande entrenada con los mismos datos. Hasta tener esa medida, no lo pongas en material de venta.
+- **Los textos no salen.** El bloque de área se entrena en el equipo de quien tiene los textos; solo sale la pieza (pesos y ficha), y solo si se decide compartirla.
+- **Cada dominio vive en un bloque identificable.** Si hay que retirar unos datos (derecho al olvido, fin de un convenio), se quita ese bloque y el modelo sigue funcionando sin reentrenar.
+- **El ancla no se toca.** Todo lo aprendido está en los bloques, y se puede auditar bloque a bloque: `experto.json` dice con qué textos (y sus huellas), con qué receta y con qué coste se hizo.
+- **Lo que todavía no está medido: cuánto memoriza un bloque.** Un FFN afinado *puede* recordar texto literal, como cualquier modelo entrenado. Antes de afirmar nada hay que medirlo con **canarios** (frases únicas insertadas en el corpus: ¿las reproduce?) y con un **ataque de pertenencia** (¿se puede saber qué textos estaban?), frente a una LoRA del modelo grande con los mismos datos. Por eso el proyecto no confía la protección a que el bloque olvide: su protocolo pide anonimizar los textos no públicos antes de entrenar (la anonimización todavía no está en este código).
 
-**Límites conocidos de BLOQ_v0**
+## Límites conocidos de BLOQ_v0
 
-- La receta de los expertos entrena respuestas de una frase, así que el modelo tiende a contestar corto. En las preguntas abiertas del área medida cubre menos puntos clave que el ancla: 17,9 % frente a 19,6 %.
-- El enrutador elige primero al experto "dueño" del tema solo en una parte de las preguntas (está en `bloq.json`).
-- Coste del enrutador: con 11 expertos, son 11 pasadas del prompt antes de la primera palabra. Generar no cuesta más que con el ancla con 2 FFN extra.
+- La receta de los bloques entrena respuestas de una frase, así que el modelo tiende a contestar corto. En las preguntas abiertas del tema medido cubre menos puntos clave que el ancla: 17,9 % frente a 19,6 %.
+- El enrutador elige primero al bloque «dueño» del tema solo en una parte de las preguntas (está en `bloq.json`).
+- Con 11 bloques, el enrutador hace 11 pasadas del prompt antes de la primera palabra. Generar cuesta lo del ancla más 2 FFN.
 - No es un producto sanitario ni sustituye el juicio clínico.
+
+## Lo que viene
+
+El proyecto BLOQs prevé tres herramientas abiertas alrededor de este código; **todavía no existen**:
+
+| Herramienta | Qué hará | En este repo, hoy |
+|---|---|---|
+| **El Taller** | aplicación local: anonimiza, entrena el bloque de área, pasa las pruebas de admisión y lo empaqueta | `entrenar_experto.py` (sin anonimización ni pruebas de admisión) |
+| **El Portal** | catálogo de bloques en cuatro estantes (bases, área, tarea, enrutadores) con su ficha | la ficha `experto.json` |
+| **El Montador** | elige los bloques para un trabajo y monta un modelo propio | `calibrar.py` + `empaquetar.py` |
+
+**Buscamos personas:** hospitales que entrenen sus bloques, desarrolladores que aporten bloques de tarea, clínicos que definan los trabajos y las pruebas, y probadores.
 
 ## Requisitos
 
@@ -250,4 +265,9 @@ calibrar.py                   k, w y τ del enrutador para una tarea
 empaquetar.py                 la carpeta del modelo, lista para transformers
 evaluar.py                    acierto en tareas tipo test (BLOQ, solo ancla o cualquier modelo)
 docs/hardware.md              qué GPU hace falta para entrenar un experto (medido y estimado)
+docs/img/                     las figuras de este README (generar_figuras.py las rehace)
 ```
+
+---
+
+<p align="center"><sub>Proyecto BLOQs · AI-Lab · Hospital Clínic de Barcelona</sub></p>

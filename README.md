@@ -283,7 +283,9 @@ Donde más se nota BLOQ es en español. El ancla, Qwen3-8B, es más flojo en esp
 | Qwen3-8B + LoRA (los mismos textos) | 61,8 | 67,8 |
 | Qwen3-8B, el ancla sola | 59,8 | 71,0 |
 | ALIA-40b, sin afinar | 58,6 | 70,5 |
-| ALIA-40b + LoRA de las 11 áreas | 50,4 | 52,4 |
+| ALIA-40b + LoRA de las 11 áreas* | 50,4 | 52,4 |
+
+*Finetunning inestable con KL que rompía el modelo, no se incluye en la gráfica completa porque se desistió de reentrenamiento por alto coste que suponía arreglarlo, se ajustó 1 LoRA a un área para comparativas en esta área.
 
 - **Frente a su ancla:** +3,1 puntos [IC 95 %: +2,1, +4,1] en el test en español, frente a +0,5 [−0,4, +1,4] en inglés.
 - **HEAD-QA** son preguntas de exámenes reales de acceso a la formación sanitaria especializada en España (MIR, EIR, FIR y otros): no las generamos nosotros. BLOQ_v0 sube **+2,7 puntos [IC 95 %: +1,6, +3,9]** sobre el ancla: acierta 164 preguntas que el ancla falla y falla 90 que el ancla acierta (McNemar, p < 0,001). Supera también a ALIA-40b, un modelo cinco veces mayor y entrenado con mucho texto en español. Con las mismas preguntas traducidas al inglés, la mejora se queda en +0,2 [−0,8, +1,1]: lo que aportan los bloques se nota sobre todo en español.

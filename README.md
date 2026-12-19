@@ -2,6 +2,13 @@
 
 > **BLOQs** permite enseñar a un modelo de lenguaje médico lo que sabe un servicio, un hospital o una fuente, **sin que sus textos salgan de donde están**. Cada uno entrena un **bloque** pequeño con sus textos; los bloques se montan, como piezas, sobre un modelo común abierto. Este repositorio es el código de **BLOQ_v0**, el primer modelo montado así, y las herramientas para hacer, calibrar y empaquetar bloques.
 
+## Descargas
+
+| Qué | Contenido | Enlace |
+|---|---|---|
+| **Modelo BLOQ_v0** | La carpeta lista para usar con `transformers`: pesos (16 fragmentos, ~78 GB), código del modelo, tokenizador, ficha y `resultados/` | *(enlace pendiente)* |
+| **Bloques de área** | Los 11 bloques sueltos, cada uno con `pesos.safetensors` (6 GB) y su ficha `experto.json`, para montar otros modelos con `calibrar.py` y `empaquetar.py` | *(enlace pendiente)* |
+
 ## Las piezas
 
 <p align="center"><img src="docs/img/piezas.svg" alt="Ancla, bloque de área, enrutador y bloque de tarea" width="100%"></p>

@@ -206,6 +206,20 @@ Medido en la fase 1 (diciembre de 2026), con preguntas tipo test de 11 áreas m�
 | …en español | bloque **+5,5 [+2,5, +8,8]**; LoRA +0,9 |
 | Coste de entrenar el tema (~20 M tokens) | **bloque 0,70 GPU-h; LoRA de ALIA-40b 7,10 GPU-h (~10 veces menos)** |
 
+**Benchmarks externos.** Preguntas públicas que no hemos escrito nosotros. No se usaron para entrenar los bloques ni para calibrar el enrutador, que se ajustó con la validación propia de la fase 1. Acierto en %, BLOQ_v0 frente a su ancla con el modelo empaquetado:
+
+| Benchmark (preguntas) | Ancla | BLOQ_v0 | Diferencia [IC 95 %] |
+|---|---|---|---|
+| HEAD-QA en español: exámenes MIR, EIR, FIR y otros (2.742) | 71,0 | 73,7 | **+2,7 [+1,6, +3,9]** |
+| HEAD-QA en inglés: las mismas preguntas, traducidas (2.742) | 75,9 | 76,0 | +0,2 [−0,8, +1,1] |
+| MedMCQA: exámenes de posgrado médico de la India (4.183) | 57,1 | 58,5 | **+1,3 [+0,4, +2,3]** |
+| MedQA: estilo USMLE (1.273) | 62,5 | 63,3 | +0,8 [−0,8, +2,4] |
+| MMLU, temas médicos (1.089) | 79,3 | 79,3 | 0,0 [−1,4, +1,4] |
+| PubMedQA (500) | 70,6 | 73,8 | **+3,2 [+1,4, +5,2]** |
+| **Los seis juntos (12.529)** | 67,3 | 68,6 | **+1,3 [+0,8, +1,8]** |
+
+El IC es por bootstrap pareado por pregunta (2.000 remuestreos). Va en negrita cuando no incluye el cero. BLOQ_v0 no empeora en ninguno: donde no mejora, se queda igual que el ancla.
+
 ### En español
 
 <p align="center"><img src="docs/img/espanol.svg" alt="En español, BLOQ_v0 acierta más que Qwen3-8B, Qwen3-8B con LoRA y ALIA-40b" width="100%"></p>

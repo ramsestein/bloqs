@@ -221,7 +221,7 @@ Donde más se nota BLOQ es en español. El ancla, Qwen3-8B, es más flojo en esp
 | ALIA-40b + LoRA de las 11 áreas | 50,4 | 52,4 |
 
 - **Frente a su ancla:** +3,1 puntos [IC 95 %: +2,1, +4,1] en el test en español, frente a +0,5 [−0,4, +1,4] en inglés.
-- **HEAD-QA** son preguntas de exámenes reales de acceso a la formación sanitaria especializada en España (MIR, EIR, FIR y otros): no las generamos nosotros. BLOQ_v0 sube 2,7 puntos sobre el ancla y supera a ALIA-40b, un modelo cinco veces mayor y entrenado con mucho texto en español.
+- **HEAD-QA** son preguntas de exámenes reales de acceso a la formación sanitaria especializada en España (MIR, EIR, FIR y otros): no las generamos nosotros. BLOQ_v0 sube **+2,7 puntos [IC 95 %: +1,6, +3,9]** sobre el ancla: acierta 164 preguntas que el ancla falla y falla 90 que el ancla acierta (McNemar, p < 0,001). Supera también a ALIA-40b, un modelo cinco veces mayor y entrenado con mucho texto en español. Con las mismas preguntas traducidas al inglés, la mejora se queda en +0,2 [−0,8, +1,1]: lo que aportan los bloques se nota sobre todo en español.
 - **Con el mismo tipo de afinado en un 40B** (la LoRA de ALIA de un solo tema, ciencias básicas): en español el bloque gana +5,5 [+2,5, +8,8] sobre su base y la LoRA +0,9.
 - **Afinar no basta:** la LoRA de Qwen3-8B con los mismos textos mejora algo el test en español (+1,9), pero baja unos 3 puntos en HEAD-QA; los bloques mejoran los dos.
 
@@ -283,6 +283,10 @@ evaluar.py                    acierto en tareas tipo test (BLOQ, solo ancla o cu
 docs/hardware.md              qué GPU hace falta para entrenar un experto (medido y estimado)
 docs/img/                     las figuras de este README (generar_figuras.py las rehace)
 ```
+
+## Autoría
+
+Idea, diseño y dirección: [Ramses Marrero (@ramsestein)](https://github.com/ramsestein), AI-Lab, Hospital Clínic de Barcelona.
 
 ---
 

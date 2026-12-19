@@ -294,7 +294,7 @@ def espanol():
     c += panel(650, "HEAD-QA en español (%)", "Benchmark externo: 2.742 preguntas de exámenes MIR, EIR, FIR y otros",
                (("Qwen3-8B + LoRA", "mismos textos", 67.8, GRIS_C), ("ALIA-40b", "sin afinar", 70.5, GRIS_C),
                 ("Qwen3-8B", "el ancla, sola", 71.0, GRIS_C), ("BLOQ_v0", "ancla + 11 bloques", 73.7, VERDE_S)),
-               80.0, 20, "BLOQ_v0 − ancla: +2,7 puntos")
+               80.0, 20, "BLOQ_v0 − ancla: +2,7 puntos [IC 95 %: +1,6, +3,9]")
     c.append(t(600, 378, "ALIA-40b + LoRA de las 11 áreas (50,4 y 52,4) no aparece: se entrenó sin KL y salió rota.", 12, 400, GRIS, "middle"))
     svg("espanol.svg", 1200, 400, c, "En español, BLOQ_v0 acierta más que Qwen3-8B, Qwen3-8B con LoRA y ALIA-40b")
 

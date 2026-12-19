@@ -242,6 +242,11 @@ Todavía no demuestra que esta forma de combinarlos sea mejor que las otras con 
 - **Fusión de pesos** (task arithmetic, TIES, DARE) de los 11 bloques, sin enrutador.
 - **BTX**: los mismos 11 bloques juntados como mezcla de expertos con un enrutador por token entrenado. BTX necesita juntar los textos de todos los dominios. Esta comparación mide cuánto se pierde, si se pierde algo, por no centralizar los datos.
 
+El código de las dos está en este repositorio: [`fusionar.py`](fusionar.py), [`btx.py`](btx.py) y [`comparar.py`](comparar.py), que mide las diferencias pareadas con su IC. Los resultados se añadirán aquí cuando estén.
+
+- `fusionar.py` hace task arithmetic, TIES y DARE con λ elegida en la misma validación que BLOQ. También hace una variante «enrutada en pesos»: las mismas decisiones del enrutador de BLOQ_v0, pero sumando pesos en vez de mezclar salidas.
+- `btx.py` es una versión de BTX que **solo entrena los enrutadores**, con los bloques congelados. El BTX del artículo afina además todo el modelo.
+
 ## Lo que hemos medido, y lo que no
 
 <p align="center"><img src="docs/img/resultados.svg" alt="Acierto en las 11 áreas y coste de entrenar un área" width="100%"></p>
@@ -357,6 +362,9 @@ entrenar_experto.py           un experto: datos, preguntas, prompts generales y 
 calibrar.py                   k, w y τ del enrutador para una tarea
 empaquetar.py                 la carpeta del modelo, lista para transformers
 evaluar.py                    acierto en tareas tipo test (BLOQ, solo ancla o cualquier modelo)
+fusionar.py                   los mismos bloques por fusión de pesos: task arithmetic, TIES, DARE y enrutada en pesos
+btx.py                        los mismos bloques como mezcla de expertos por token (BTX, solo los enrutadores)
+comparar.py                   acierto y diferencias pareadas con IC 95 % entre evaluaciones
 docs/hardware.md              qué GPU hace falta para entrenar un experto (medido y estimado)
 docs/img/                     las figuras de este README (generar_figuras.py las rehace)
 ```

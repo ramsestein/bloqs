@@ -238,17 +238,29 @@ Valida el concepto. Bloques entrenados por separado y enrutados por evidencia:
 - mejoran sobre todo en español, también en exámenes reales (HEAD-QA);
 - cuestan unas 10 veces menos de entrenar que una LoRA sobre un modelo de 40B.
 
-Todavía no demuestra que esta forma de combinarlos sea mejor que las otras con los mismos bloques. Faltan dos comparaciones:
-- **Fusión de pesos** (task arithmetic, TIES, DARE) de los 11 bloques, sin enrutador.
-- **BTX**: los mismos 11 bloques juntados como mezcla de expertos con un enrutador por token entrenado. BTX necesita juntar los textos de todos los dominios. Esta comparación mide cuánto se pierde, si se pierde algo, por no centralizar los datos.
+### BLOQ frente a fusionar los mismos bloques
 
-El código de las dos está en este repositorio: [`fusionar.py`](fusionar.py), [`btx.py`](btx.py) y [`comparar.py`](comparar.py), que mide las diferencias pareadas con su IC. Los resultados se añadirán aquí cuando estén.
+Con los mismos 11 bloques, montarlos con el enrutador de BLOQ o sumarlos a los pesos del ancla da **el mismo acierto**. Diferencia con el ancla en puntos (IC 95 %, 23.253 preguntas, diciembre de 2026):
 
-- `fusionar.py` hace task arithmetic, TIES y DARE con λ elegida en la misma validación que BLOQ. También hace una variante «enrutada en pesos»: las mismas decisiones del enrutador de BLOQ_v0, pero sumando pesos en vez de mezclar salidas.
-- `btx.py` es una versión de BTX que **solo entrena los enrutadores**, con los bloques congelados. El BTX del artículo afina además todo el modelo.
-- **Escala.** BLOQ y la fusión se miden con 11 bloques y con 5 (los 5 primeros del plan, no elegidos a mano). Cada uno se recalibra con 5: BLOQ su k, w y τ, la fusión su λ. Así se ve si cada forma de montar los bloques gana o pierde al crecer, y qué pasa en las preguntas de un área que no tiene su bloque. `calibrar.py --tarea … --eval-salida …` evalúa BLOQ sin empaquetarlo, y `comparar.py --cubiertas …` separa esas preguntas.
+| Montaje | Test de las áreas | En español | Benchmarks | Trazabilidad | Coste de servirlo |
+|---|---|---|---|---|---|
+| BLOQ_v0 (enrutador de evidencia) | +1,8 [+1,2, +2,5] | +3,1 [+2,1, +4,3] | +1,3 [+0,8, +1,8] | sí: qué bloque respondió cada pregunta | ancla + una pasada de evidencia por bloque (42 min en el test) |
+| Task arithmetic (λ = 0,05) | +2,4 [+1,7, +3,0] | +4,0 [+3,0, +5,0] | +1,7 [+1,2, +2,2] | no | como el ancla (3,6 min) |
+| TIES (λ = 0,3) | +2,2 [+1,5, +2,8] | +3,6 [+2,6, +4,6] | +0,9 [+0,4, +1,4] | no | como el ancla |
+| DARE (λ = 0,09) | +2,2 [+1,6, +2,9] | +3,4 [+2,4, +4,4] | +0,3 [−0,2, +0,9] | no | como el ancla |
 
-Estas formas de montar los bloques no compiten con la idea de BLOQ: usan las mismas piezas, entrenadas cada una con un solo dueño. Cambia lo que das a cambio. Mezclar salidas con el enrutador de evidencia dice qué bloque respondió en cada pregunta. Sumar pesos sale gratis al servir, pero esa trazabilidad se pierde.
+La fusión iguala a BLOQ o lo supera por poco. Task arithmetic queda +0,5 por encima en el test de las áreas, con un IC que apenas excluye el cero. Lo que BLOQ ofrece a cambio de su coste es **trazabilidad**: en cada respuesta se sabe qué bloque, y por tanto qué dueño de los datos, intervino. Para una pieza dentro de un proceso de hospital eso puede pesar más que medio punto de acierto. Las dos opciones usan las mismas piezas, entrenadas cada una con un solo dueño. Si no hace falta trazar, los bloques se pueden fusionar en pesos y servir gratis.
+
+Dos observaciones más:
+- **Más bloques no han dado más acierto.** Con 5 bloques, BLOQ recalibrado mejora al ancla +2,6 en las áreas. La fusión con 5 acierta en total lo mismo que con 11.
+- **La mejora no parece ser conocimiento de cada área.** Con 5 bloques, las áreas sin su bloque mejoran igual que las que lo tienen (+2,5 frente a +2,6). Los bloques aportan sobre todo algo común, la forma del texto médico y el español, más que hechos nuevos.
+
+No se ha medido lo que más interesa para una tarea concreta de hospital. Hace falta RAG difícil: aquí el ancla ya acierta el 98 % con fragmentos, y no queda margen. Y hace falta perplejidad sobre textos con la forma que vio cada bloque.
+
+El código está en este repositorio:
+- [`fusionar.py`](fusionar.py) hace task arithmetic, TIES y DARE con λ elegida en la misma validación que BLOQ, y una variante «enrutada en pesos». Esa variante solo es práctica con k = 1, porque con pesos continuos fusiona una vez por pregunta.
+- [`comparar.py`](comparar.py) da las diferencias pareadas con su IC.
+- [`btx.py`](btx.py) monta BTX solo con los enrutadores. No se ha lanzado: BTX junta los textos de todos los dueños, que es justo lo que BLOQ evita, así que no es un rival comparable.
 
 ## Lo que hemos medido, y lo que no
 
@@ -316,7 +328,7 @@ Lo que se puede afirmar:
 Lo que falta: la LoRA de ALIA-40b con las 11 áreas a la vez se entrenó sin KL y salió rota (53,8 %), así que no sirve de comparación. Faltan también:
 
 - un 40B afinado con KL en todas las áreas;
-- las comparaciones con fusión de pesos y con BTX usando los mismos bloques (ver [De dónde viene y qué aporta](#de-dónde-viene-y-qué-aporta));
+- RAG difícil y perplejidad sobre texto apartado de cada bloque, para medir lo que aporta la forma del texto más que el conocimiento (ver [BLOQ frente a fusionar los mismos bloques](#bloq-frente-a-fusionar-los-mismos-bloques));
 - benchmarks externos más amplios, más rivales y evaluación humana. Las preguntas son sintéticas, generadas por un LLM a partir de literatura abierta.
 
 ## Crece por piezas

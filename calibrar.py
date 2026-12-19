@@ -8,6 +8,9 @@ activar (k), con qué peso mezclarlos con el ancla (w) y con qué temperatura re
   4. Rejilla k × w × tau (alrededor de ese tau) puntuando por letra; se queda con la de más acierto en validación (empates: menos
      expertos activos, luego w más cerca de 0,75). Con --test, mide en él la elegida, el ancla y la de partida (sin reajustar nada).
   -> calibracion.json, que lee empaquetar.py.
+  5. Con --tarea y --eval-salida, mide con la elegida (el enrutador por evidencia, igual que el modelo empaquetado) en esas tareas y
+     guarda la evaluación pregunta a pregunta en el formato de evaluar.py (con los pesos de cada pregunta): sirve para comparar
+     montajes sin empaquetar (comparar.py, fusionar.py --rutas).
 
 Tarea: jsonl con {id, entrada | (pregunta, opciones[, contexto]), respuesta (índice), idioma (en/es)[, duenos: [nombres], grupo]}.
 
@@ -26,6 +29,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bloqs import comun as C  # noqa: E402
+import evaluar as E  # noqa: E402
 
 TAUS = tuple(float(x) for x in np.round(np.geomspace(0.003, 30, 25), 5))
 PARTIDA = {"tau": 0.09487, "k": 2, "peso": 0.75}           # BLOQ_v0, tal como se midió en la fase 1
@@ -94,7 +98,11 @@ def main():
     ap.add_argument("--max-items", type=int, default=0, help="validación como mucho de tantas preguntas (barajadas con semilla fija)")
     ap.add_argument("--tokens-lote", type=int, default=16384)
     ap.add_argument("--comprobar-sha", action="store_true")
+    ap.add_argument("--tarea", nargs="*", default=[], help="tareas jsonl en las que medir la elegida pregunta a pregunta (con --eval-salida)")
+    ap.add_argument("--eval-salida", default=None, help="la evaluación de --tarea, en el formato de evaluar.py")
     a = ap.parse_args()
+    if bool(a.tarea) != bool(a.eval_salida):
+        ap.error("--tarea y --eval-salida van juntas")
     import torch
     t0 = time.time()
     m, tok, fichas = C.cargar_bloq(torch, a.ancla, a.expertos, comprobar_sha=a.comprobar_sha)
@@ -171,6 +179,19 @@ def main():
         C.log(f"test: ancla {out['test']['ancla']['acierto']:.2f} %, partida {out['test']['partida']['acierto']:.2f} %, elegido {out['test']['elegido']['acierto']:.2f} %")
     C.escribir(a.salida, out)
     C.log(f"calibración en {a.salida} ({(time.time() - t0) / 60:.1f} min)")
+    if a.eval_salida:
+        t_ = time.time()
+        items = [it for f in a.tarea for it in C.leer_tarea(f)]
+        r = out["router"]
+        W = reparto(m, evidencia(torch, m, tok, items, a.tokens_lote), r["tau"], r["k"], r["peso"])
+        el = C.puntuar(torch, m, tok, items, a.tokens_lote, pesos=W).argmax(1).astype(int).tolist()
+        ev = {"modelo": f"BLOQ ({N} bloques, sin empaquetar)", "modo": "router", "router": {k: r[k] for k in ("tau", "k", "peso")},
+              "tareas": [{"archivo": f, "sha256": C.sha_archivo(f)} for f in a.tarea],
+              "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu", "segundos": round(time.time() - t_, 1),
+              "resumen": E.resumen(el, items, nombres, W), "items": [E._meta(it) for it in items], "eleccion": el,
+              "pesos": np.round(W, 4).tolist(), "expertos": nombres}
+        C.escribir(a.eval_salida, ev)
+        C.log(f"con la elegida en {len(items)} preguntas: acierto {ev['resumen']['todo']['acierto']} % ({ev['segundos'] / 60:.1f} min) -> {a.eval_salida}")
 
 
 if __name__ == "__main__":

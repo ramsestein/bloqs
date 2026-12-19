@@ -3,6 +3,8 @@
 diferencia con uno o varios de referencia, con su IC 95 % por bootstrap pareado (2.000 remuestreos, semilla 0).
 
 Las preguntas se emparejan por su «grupo» (tipo|área o benchmark|idioma|id); solo cuentan las que están en todas las evaluaciones.
+Con --cubiertas (los bloques montados, si no son todos), el test de las áreas se parte además en las preguntas de un área con su
+bloque montado y las de un área sin él.
 
 Ejemplo:
   python comparar.py --eval "ancla=eval/ancla.json" "BLOQ_v0=eval/bloq.json" "TIES=fusion/eval/ties.json" \\
@@ -40,8 +42,9 @@ def main():
     ap.add_argument("--ref", nargs="+", required=True, help="nombres contra los que se mide la diferencia")
     ap.add_argument("--salida", required=True, help="markdown; al lado, el mismo nombre con .json")
     ap.add_argument("--titulo", default="Comparación pregunta a pregunta")
+    ap.add_argument("--cubiertas", default="", help="nombres de los bloques montados, separados por comas")
     a = ap.parse_args()
-    ev = {}
+    ev, duenos = {}, {}
     for x in a.eval:
         nombre, ruta = x.split("=", 1)
         e = C.leer(ruta)
@@ -49,22 +52,31 @@ def main():
             raise SystemExit(f"no se puede leer {ruta}")
         ev[nombre] = {m["grupo"]: int(el) == int(m["respuesta"]) for m, el in zip(e["items"], e["eleccion"])}
         ev[nombre + "\0"] = e
+        for m in e["items"]:
+            duenos.setdefault(m["grupo"], m.get("duenos") or [])
     nombres = [x.split("=", 1)[0] for x in a.eval]
     for r in a.ref:
         if r not in nombres:
             raise SystemExit(f"--ref {r}: no está entre las evaluaciones")
     comunes = set.intersection(*(set(ev[n]) for n in nombres))
     benches = sorted({g.split("|")[1] for g in comunes if g.startswith("bench|")})
-    conj = list(CONJUNTOS) + [(f"  {b}", "bench:" + b, None) for b in benches]
+    conj = list(CONJUNTOS)
+    cub = {x for x in a.cubiertas.split(",") if x}
+    if cub:
+        conj[3:3] = [("  de un área con su bloque", "area+", None), ("  de un área sin su bloque", "area-", None)]
+    conj += [(f"  {b}", "bench:" + b, None) for b in benches]
 
     def claves(tipo, idioma):
+        if tipo in ("area+", "area-"):
+            return sorted(g for g in comunes if g.split("|")[0] == "area" and (bool(cub & set(duenos.get(g, []))) == (tipo == "area+")))
         if tipo.startswith("bench:"):
             return sorted(g for g in comunes if g.startswith(f"bench|{tipo[6:]}|"))
         return sorted(g for g in comunes if g.split("|")[0] == tipo and (idioma is None or g.split("|")[2] == idioma))
 
-    res = {"preguntas_comunes": len(comunes), "conjuntos": {}}
+    res = {"preguntas_comunes": len(comunes), "cubiertas": sorted(cub), "conjuntos": {}}
     L = [f"# {a.titulo}", "", f"{len(comunes)} preguntas comunes a todas las evaluaciones. Acierto en %; diferencias en puntos, con IC 95 % "
-         "por bootstrap pareado por pregunta. En negrita, las diferencias cuyo IC no incluye el cero.", "",
+         "por bootstrap pareado por pregunta. En negrita, las diferencias cuyo IC no incluye el cero." +
+         (f" Bloques montados: {', '.join(sorted(cub))}." if cub else ""), "",
          "## Acierto (%)", "", "| Conjunto | n | " + " | ".join(nombres) + " |", "|---|---|" + "---|" * len(nombres)]
     for et, tipo, idioma in conj:
         ks = claves(tipo, idioma)

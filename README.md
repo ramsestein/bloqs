@@ -246,6 +246,9 @@ El código de las dos está en este repositorio: [`fusionar.py`](fusionar.py), [
 
 - `fusionar.py` hace task arithmetic, TIES y DARE con λ elegida en la misma validación que BLOQ. También hace una variante «enrutada en pesos»: las mismas decisiones del enrutador de BLOQ_v0, pero sumando pesos en vez de mezclar salidas.
 - `btx.py` es una versión de BTX que **solo entrena los enrutadores**, con los bloques congelados. El BTX del artículo afina además todo el modelo.
+- **Escala.** BLOQ y la fusión se miden con 11 bloques y con 5 (los 5 primeros del plan, no elegidos a mano). Cada uno se recalibra con 5: BLOQ su k, w y τ, la fusión su λ. Así se ve si cada forma de montar los bloques gana o pierde al crecer, y qué pasa en las preguntas de un área que no tiene su bloque. `calibrar.py --tarea … --eval-salida …` evalúa BLOQ sin empaquetarlo, y `comparar.py --cubiertas …` separa esas preguntas.
+
+Estas formas de montar los bloques no compiten con la idea de BLOQ: usan las mismas piezas, entrenadas cada una con un solo dueño. Cambia lo que das a cambio. Mezclar salidas con el enrutador de evidencia dice qué bloque respondió en cada pregunta. Sumar pesos sale gratis al servir, pero esa trazabilidad se pierde.
 
 ## Lo que hemos medido, y lo que no
 

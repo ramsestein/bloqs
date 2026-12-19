@@ -1,7 +1,12 @@
 <p align="center"><img src="docs/img/cabecera.svg" alt="Proyecto BLOQs: modelos de IA a medida, montados con piezas compartidas" width="100%"></p>
 
 > El **Proyecto BLOQs** describe la implementación de una nueva arquitectura de montaje, entrenamiento e inferencia de modelos de lenguaje grandes especializados en tareas, priorizando la seguridad, la trazabilidad de la información, la posibilidad de compartir conocimiento y facilitando la actualización de los mismo.
-> **BLOQs** permite enseñar a un modelo de lenguaje médico lo que sabe un servicio, un hospital o una fuente, **sin que sus textos salgan de donde están**. Cada uno entrena un **bloque** pequeño con sus textos; los bloques se montan, como piezas, sobre un modelo común abierto. Este repositorio es el código de **BLOQ_v0**, el primer modelo montado así, y las herramientas para hacer, calibrar y empaquetar bloques.
+>
+> **BLOQs** permite enseñar a un modelo de lenguaje médico lo que sabe un servicio, un hospital o una fuente, **sin que sus textos salgan de donde están**. Cada uno entrena un **bloque** pequeño con sus textos; los bloques se montan, como piezas, sobre un modelo común abierto.
+>
+> Este repositorio es el código de **BLOQ_v0**, el primer modelo montado así, y las herramientas para hacer, calibrar y empaquetar bloques.
+>
+> El modelo **BLOQ_v0** se ha entrenado enteramente con datos públicos que se pueden auditar en las fichas de los expertos, ningún dato propio o del Hospital Clinic de Barcelona se ha utilizado en la construcción de esta prueba de concepto.
 
 ## Descargas
 

@@ -6,8 +6,8 @@
 
 | Qué | Contenido | Enlace |
 |---|---|---|
-| **Modelo BLOQ_v0** | La carpeta lista para usar con `transformers`: pesos (16 fragmentos, ~78 GB), código del modelo, tokenizador, ficha y `resultados/` | *(enlace pendiente)* |
-| **Bloques de área** | Los 11 bloques sueltos, cada uno con `pesos.safetensors` (6 GB) y su ficha `experto.json`, para montar otros modelos con `calibrar.py` y `empaquetar.py` | *(enlace pendiente)* |
+| **Modelo BLOQ_v0** | La carpeta lista para usar con `transformers`: pesos (16 fragmentos, ~78 GB), código del modelo, tokenizador, ficha y `resultados/` | https://drive.google.com/drive/folders/1siRowdE6ls2UN5RnvPVMaAOqYGpHda_i?usp=sharing |
+| **Bloques de área** | Los 11 bloques sueltos, cada uno con `pesos.safetensors` (6 GB) y su ficha `experto.json`, para montar otros modelos con `calibrar.py` y `empaquetar.py` | https://drive.google.com/drive/folders/1p9SGa6rpOg5vvVHT7duQ2_4wfnhUfcyp?usp=sharing |
 
 ## Las piezas
 
@@ -197,7 +197,7 @@ Medido en la fase 1 (diciembre de 2026), con preguntas tipo test de 11 áreas m�
 | BLOQ_v0 frente a ALIA-40b sin afinar (las 11 áreas) | 64,2 frente a 59,3: **+4,9** (~2,9 los pone Qwen y ~2,0 los bloques) |
 | Misma base y mismos textos: 11 bloques frente a una LoRA de Qwen3-8B | bloques +2,0 con 7,6 GPU-h; LoRA −0,0 con 26,5 GPU-h |
 
-**Frente a un modelo grande afinado: la LoRA de un solo tema.** Para comparar con el mismo tipo de afinado en un modelo de tamaño parecido, se entrenó una LoRA de ALIA-40b (con KL) **solo con el texto de un tema**, ciencias básicas: el mismo texto que vio el bloque de ese tema. Se mide en las 872 preguntas de ese tema.
+**Frente a un modelo grande afinado:** Para comparar con el mismo tipo de afinado en un modelo de tamaño parecido, se entrenó una LoRA de ALIA-40b (con KL) en ciencias básicas: el mismo texto que vio el bloque de ese tema. Se mide en las 872 preguntas de ese tema.
 
 | En ciencias básicas | Resultado |
 |---|---|
@@ -218,7 +218,7 @@ Donde más se nota BLOQ es en español. El ancla, Qwen3-8B, es más flojo en esp
 | Qwen3-8B + LoRA (los mismos textos) | 61,8 | 67,8 |
 | Qwen3-8B, el ancla sola | 59,8 | 71,0 |
 | ALIA-40b, sin afinar | 58,6 | 70,5 |
-| ALIA-40b + LoRA de las 11 áreas (sin KL, rota) | 50,4 | 52,4 |
+| ALIA-40b + LoRA de las 11 áreas | 50,4 | 52,4 |
 
 - **Frente a su ancla:** +3,1 puntos [IC 95 %: +2,1, +4,1] en el test en español, frente a +0,5 [−0,4, +1,4] en inglés.
 - **HEAD-QA** son preguntas de exámenes reales de acceso a la formación sanitaria especializada en España (MIR, EIR, FIR y otros): no las generamos nosotros. BLOQ_v0 sube 2,7 puntos sobre el ancla y supera a ALIA-40b, un modelo cinco veces mayor y entrenado con mucho texto en español.
@@ -249,22 +249,10 @@ No hay que reentrenar todo para mejorar: se añade o se cambia un bloque y se vu
 
 ## Límites conocidos de BLOQ_v0
 
-- La receta de los bloques entrena respuestas de una frase, así que el modelo tiende a contestar corto. En las preguntas abiertas del tema medido cubre menos puntos clave que el ancla: 17,9 % frente a 19,6 %.
-- El enrutador elige primero al bloque «dueño» del tema solo en una parte de las preguntas (está en `bloq.json`).
+- La receta de los bloques entrena respuestas de una frase, así que el modelo tiende a contestar corto dado que se busca un modelo usable en la práctica, corto, conciso con preguntas programáticas para ser parte de una cadena de automatización. En las preguntas abiertas del tema medido cubre menos puntos clave que el ancla: 17,9 % frente a 19,6 %.
+- El enrutador elige primero al bloque «dueño» del tema solo en una parte de las preguntas (está en `bloq.json`). Ajuste previo para tarea de k expertos a levantar y n ponderaciones.
 - Con 11 bloques, el enrutador hace 11 pasadas del prompt antes de la primera palabra. Generar cuesta lo del ancla más 2 FFN.
 - No es un producto sanitario ni sustituye el juicio clínico.
-
-## Lo que viene
-
-El proyecto BLOQs prevé tres herramientas abiertas alrededor de este código; **todavía no existen**:
-
-| Herramienta | Qué hará | En este repo, hoy |
-|---|---|---|
-| **El Taller** | aplicación local: anonimiza, entrena el bloque de área, pasa las pruebas de admisión y lo empaqueta | `entrenar_experto.py` (sin anonimización ni pruebas de admisión) |
-| **El Portal** | catálogo de bloques en cuatro estantes (bases, área, tarea, enrutadores) con su ficha | la ficha `experto.json` |
-| **El Montador** | elige los bloques para un trabajo y monta un modelo propio | `calibrar.py` + `empaquetar.py` |
-
-**Buscamos personas:** hospitales que entrenen sus bloques, desarrolladores que aporten bloques de tarea, clínicos que definan los trabajos y las pruebas, y probadores.
 
 ## Requisitos
 

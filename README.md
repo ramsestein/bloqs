@@ -206,6 +206,27 @@ Medido en la fase 1 (diciembre de 2026), con preguntas tipo test de 11 áreas m�
 | …en español | bloque **+5,5 [+2,5, +8,8]**; LoRA +0,9 |
 | Coste de entrenar el tema (~20 M tokens) | **bloque 0,70 GPU-h; LoRA de ALIA-40b 7,10 GPU-h (~10 veces menos)** |
 
+### En español
+
+<p align="center"><img src="docs/img/espanol.svg" alt="En español, BLOQ_v0 acierta más que Qwen3-8B, Qwen3-8B con LoRA y ALIA-40b" width="100%"></p>
+
+Donde más se nota BLOQ es en español. El ancla, Qwen3-8B, es más flojo en español que en inglés (59,8 frente a 64,7 en el test de las áreas), y ahí es donde los bloques tienen más que aportar.
+
+| Modelo | Test de las 11 áreas, en español (4.487) | HEAD-QA en español (2.742) |
+|---|---|---|
+| **BLOQ_v0** (Qwen3-8B + 11 bloques) | **63,0** | **73,7** |
+| Qwen3-8B + LoRA (los mismos textos) | 61,8 | 67,8 |
+| Qwen3-8B, el ancla sola | 59,8 | 71,0 |
+| ALIA-40b, sin afinar | 58,6 | 70,5 |
+| ALIA-40b + LoRA de las 11 áreas (sin KL, rota) | 50,4 | 52,4 |
+
+- **Frente a su ancla:** +3,1 puntos [IC 95 %: +2,1, +4,1] en el test en español, frente a +0,5 [−0,4, +1,4] en inglés.
+- **HEAD-QA** son preguntas de exámenes reales de acceso a la formación sanitaria especializada en España (MIR, EIR, FIR y otros): no las generamos nosotros. BLOQ_v0 sube 2,7 puntos sobre el ancla y supera a ALIA-40b, un modelo cinco veces mayor y entrenado con mucho texto en español.
+- **Con el mismo tipo de afinado en un 40B** (la LoRA de ALIA de un solo tema, ciencias básicas): en español el bloque gana +5,5 [+2,5, +8,8] sobre su base y la LoRA +0,9.
+- **Afinar no basta:** la LoRA de Qwen3-8B con los mismos textos mejora algo el test en español (+1,9), pero baja unos 3 puntos en HEAD-QA; los bloques mejoran los dos.
+
+BLOQ_v0 y el ancla, medidos con el modelo empaquetado; el resto, en la fase 1, con las mismas preguntas.
+
 Lo que se puede afirmar:
 
 - **Coste.** Con el mismo texto, un bloque cuesta unas 10 veces menos de entrenar que una LoRA sobre un modelo de 40B, y rinde igual o algo más. Parte de la diferencia viene de nuestra implementación de cada entrenamiento.

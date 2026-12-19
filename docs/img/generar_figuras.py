@@ -268,5 +268,36 @@ def al_dia():
     svg("al_dia.svg", 1200, 360, c, "Ponerse al día y retirar datos sin rehacer el modelo")
 
 
+def espanol():
+    def panel(X, titulo, sub, filas, maxv, paso, nota):
+        c = [t(X, 52, titulo, 17, 700, NEGRO), t(X, 74, sub, 13, 400, GRIS)]
+        x0, ancho = X + 190, 300
+        y_fin = 96 + len(filas) * 50 + 4
+        for k in range(0, int(maxv) + 1, paso):
+            gx = x0 + ancho * k / maxv
+            c += [f'<line x1="{gx:.1f}" y1="96" x2="{gx:.1f}" y2="{y_fin}" stroke="#eef1f5"/>', t(gx, y_fin + 18, str(k), 11, 400, GRIS, "middle")]
+        for j, (n, sub_, v, col) in enumerate(filas):
+            y = 100 + j * 50
+            w = ancho * v / maxv
+            c += [t(x0 - 14, y + 16, n, 14, 700, NEGRO, "end"), t(x0 - 14, y + 32, sub_, 12, 400, GRIS, "end"),
+                  f'<path d="M {x0} {y + 4} H {x0 + w - 4:.1f} Q {x0 + w:.1f} {y + 4} {x0 + w:.1f} {y + 8} V {y + 30} Q {x0 + w:.1f} {y + 34} {x0 + w - 4:.1f} {y + 34} H {x0} Z" fill="{col}"/>',
+                  t(x0 + w + 8, y + 24, f"{v:.1f}".replace(".", ","), 14, 700, NEGRO)]
+        c.append(f'<line x1="{x0}" y1="96" x2="{x0}" y2="{y_fin}" stroke="{GRIS}"/>')
+        c.append(t(X, y_fin + 52, nota, 13, 700, VERDE_T))
+        return c
+
+    c = panel(40, "Test de las 11 áreas, en español (%)", "Fase 1 · 4.487 preguntas tipo test de literatura médica abierta",
+              (("ALIA-40b", "sin afinar", 58.6, GRIS_C), ("Qwen3-8B", "el ancla, sola", 59.8, GRIS_C),
+               ("Qwen3-8B + LoRA", "mismos textos", 61.8, GRIS_C), ("BLOQ_v0", "ancla + 11 bloques", 63.0, VERDE_S)),
+              70.0, 10, "BLOQ_v0 − ancla: +3,1 puntos [IC 95 %: +2,1, +4,1]")
+    c.append(f'<line x1="620" y1="40" x2="620" y2="350" stroke="{LINEA}"/>')
+    c += panel(650, "HEAD-QA en español (%)", "Benchmark externo: 2.742 preguntas de exámenes MIR, EIR, FIR y otros",
+               (("Qwen3-8B + LoRA", "mismos textos", 67.8, GRIS_C), ("ALIA-40b", "sin afinar", 70.5, GRIS_C),
+                ("Qwen3-8B", "el ancla, sola", 71.0, GRIS_C), ("BLOQ_v0", "ancla + 11 bloques", 73.7, VERDE_S)),
+               80.0, 20, "BLOQ_v0 − ancla: +2,7 puntos")
+    c.append(t(600, 378, "ALIA-40b + LoRA de las 11 áreas (50,4 y 52,4) no aparece: se entrenó sin KL y salió rota.", 12, 400, GRIS, "middle"))
+    svg("espanol.svg", 1200, 400, c, "En español, BLOQ_v0 acierta más que Qwen3-8B, Qwen3-8B con LoRA y ALIA-40b")
+
+
 if __name__ == "__main__":
-    cabecera(); piezas(); montaje(); flujo(); resultados(); al_dia()
+    cabecera(); piezas(); montaje(); flujo(); resultados(); espanol(); al_dia()

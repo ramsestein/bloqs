@@ -185,6 +185,57 @@ Otras opciones:
 - `--adaptador` pone una LoRA (peft) encima, para comparar con otros modelos;
 - sirve también para cualquier modelo causal que no sea BLOQ.
 
+## De dónde viene y qué aporta
+
+**BLOQ_v0 es una prueba de concepto.** Es la primera versión: sirve para comprobar que la idea funciona, no para cerrar el diseño. Casi todas sus piezas tienen precedentes. Lo que BLOQ propone es una forma concreta de combinarlas para que el conocimiento de cada dominio se pueda entrenar, gobernar y retirar por separado.
+
+### Antecedentes
+
+**Mezcla de expertos.** Un modelo con varias subredes («expertos») y un enrutador que decide cuáles usar para cada token. Es una forma de tener muchos parámetros y activar solo unos pocos ([Shazeer et al., 2017](https://arxiv.org/abs/1701.06538); [Fedus et al., 2021](https://arxiv.org/abs/2101.03961)). Los expertos y el enrutador se entrenan juntos, en el mismo preentrenamiento. Ningún experto corresponde a un dominio concreto ni se puede añadir o quitar por separado.
+
+**El conocimiento vive en las FFN.** Las capas FFN de un transformer funcionan como memorias de clave y valor ([Geva et al., 2020](https://arxiv.org/abs/2012.14913)). Los hechos concretos se pueden localizar y editar en las FFN de las capas intermedias ([Meng et al., 2022](https://arxiv.org/abs/2202.05262)). Por eso los bloques de BLOQ son FFN, y solo de un tramo de capas.
+
+**Expertos por dominio.**
+- [DEMix](https://arxiv.org/abs/2108.05036) (Gururangan et al., 2021) pone un FFN por dominio. Al inferir, mezcla los expertos según una posterior sobre los dominios, calculada con lo bien que cada experto predice el contexto. Es el antecedente más directo del enrutador por evidencia.
+- [Branch-Train-Merge](https://arxiv.org/abs/2208.03306) (Li et al., 2022) entrena en paralelo modelos completos, uno por dominio, a partir de una semilla común, y los combina con esa misma posterior. [c-BTM](https://arxiv.org/abs/2303.14177) (Gururangan et al., 2023) cambia los dominios etiquetados por agrupaciones automáticas.
+- [Branch-Train-MiX](https://arxiv.org/abs/2403.07816) (BTX; Sukhbaatar et al., 2024) entrena copias por dominio de un modelo preentrenado. Luego junta sus FFN como expertos de una mezcla de expertos, promedia el resto de los pesos y **afina el conjunto**, enrutador incluido, con los datos de todos los dominios.
+
+**Fusión de pesos.** En lugar de enrutar, se suman las diferencias de pesos de varios modelos afinados desde la misma base:
+- [task arithmetic](https://arxiv.org/abs/2212.04089) (Ilharco et al., 2022);
+- [TIES](https://arxiv.org/abs/2306.01708) (Yadav et al., 2023) y [DARE](https://arxiv.org/abs/2311.03099) (Yu et al., 2023), que reducen las interferencias entre ellas.
+
+El resultado es un solo modelo estático, igual para todas las preguntas.
+
+**Bibliotecas de adaptadores.** [LoRA](https://arxiv.org/abs/2106.09685) (Hu et al., 2021) abarató afinar. Trabajos posteriores enrutan sin entrenamiento conjunto entre adaptadores hechos por separado: [Arrow](https://arxiv.org/abs/2405.11157) (Ostapenko et al., 2024) y [PHATGOOSE](https://arxiv.org/abs/2402.05859) (Muqeeth et al., 2024). [Yadav et al. (2024)](https://arxiv.org/abs/2408.07057) revisan esta línea de «reciclar y enrutar» expertos.
+
+**Medicina en español.** [HEAD-QA](https://arxiv.org/abs/1906.04701) (Vilares y Gómez-Rodríguez, 2019) recoge preguntas de exámenes sanitarios reales de España, y es la prueba externa que usamos en español. La alternativa habitual para el español es un modelo grande preentrenado con mucho texto en español, como ALIA-40b.
+
+### Qué aporta BLOQ: dónde se diferencia
+
+Ningún elemento por separado es nuevo. Hasta donde sabemos, ningún trabajo anterior los junta para lo que se busca aquí: que **el que tiene los textos haga su pieza, y la pieza se pueda montar, auditar y retirar sin tocar las demás**.
+
+1. **Bloques independientes de verdad.** Cada bloque se entrena solo, sobre un ancla pública congelada, en el equipo de quien tiene los textos, y sujeto al ancla por una KL. Después no hay ninguna fase común:
+   - DEMix entrena los expertos juntos;
+   - BTM parte de una semilla común entrenada para eso;
+   - BTX afina el conjunto con los datos de todos.
+
+   En BLOQ, nadie necesita juntar los textos de todos los dominios en un mismo sitio.
+2. **Un enrutador sin pesos entrenables.** La evidencia es el log p del mensaje bajo cada bloque, como la posterior de DEMix y BTM. Aquí se aplica a FFN de un modelo preentrenado y se ajusta solo con tres números (k, w, τ) sobre una validación. Añadir el bloque número 12 obliga a recalibrar, no a reentrenar. Además, se puede leer qué bloque contestó cada pregunta y por qué.
+3. **Mezcla acotada alrededor de un ancla que no se toca.** La fórmula es `y = ancla + w · Σ pᵢ (bloqueᵢ − ancla)`, con w < 1. El modelo nunca se aleja del ancla más de lo que permite w, y con w = 0 es exactamente el ancla. En las mezclas de expertos no hay ancla, y la fusión de pesos la cambia de forma permanente. En BLOQ_v0 esto se traduce en que **no empeora en ninguno de los seis benchmarks**.
+4. **La atención es la misma para todos.** Solo cambian las FFN de las capas 8–27, y la atención es siempre la del ancla. Así los bloques de distintos dueños encajan sin promediar pesos, que BTX sí necesita.
+5. **La pieza viene con su ficha.** `experto.json` dice con qué textos (y sus huellas), con qué receta y con qué coste se hizo cada bloque. Lo que se gobierna (un servicio, una fuente, un convenio) es también lo que se monta y se retira.
+
+### Lo que valida BLOQ_v0, y lo que todavía no
+
+Valida el concepto. Bloques entrenados por separado y enrutados por evidencia:
+- mejoran al ancla sin empeorarla;
+- mejoran sobre todo en español, también en exámenes reales (HEAD-QA);
+- cuestan unas 10 veces menos de entrenar que una LoRA sobre un modelo de 40B.
+
+Todavía no demuestra que esta forma de combinarlos sea mejor que las otras con los mismos bloques. Faltan dos comparaciones:
+- **Fusión de pesos** (task arithmetic, TIES, DARE) de los 11 bloques, sin enrutador.
+- **BTX**: los mismos 11 bloques juntados como mezcla de expertos con un enrutador por token entrenado. BTX necesita juntar los textos de todos los dominios. Esta comparación mide cuánto se pierde, si se pierde algo, por no centralizar los datos.
+
 ## Lo que hemos medido, y lo que no
 
 <p align="center"><img src="docs/img/resultados.svg" alt="Acierto en las 11 áreas y coste de entrenar un área" width="100%"></p>
@@ -246,7 +297,11 @@ Lo que se puede afirmar:
 - **Coste.** Con el mismo texto, un bloque cuesta unas 10 veces menos de entrenar que una LoRA sobre un modelo de 40B, y rinde igual o algo más. Parte de la diferencia viene de nuestra implementación de cada entrenamiento.
 - **Rendimiento.** Ligeramente mejor que el 40B: con claridad frente al 40B sin afinar (+4,9); frente al 40B afinado con la LoRA de un solo tema, +3,9 en el límite de la significación. La ventaja del bloque se ve con claridad **en español**.
 
-Lo que falta: la LoRA de ALIA-40b con las 11 áreas a la vez se entrenó sin KL y salió rota (53,8 %), así que no sirve de comparación; un 40B afinado con KL en todas las áreas, benchmarks externos más amplios, más rivales y evaluación humana. Las preguntas son sintéticas, generadas por un LLM a partir de literatura abierta.
+Lo que falta: la LoRA de ALIA-40b con las 11 áreas a la vez se entrenó sin KL y salió rota (53,8 %), así que no sirve de comparación. Faltan también:
+
+- un 40B afinado con KL en todas las áreas;
+- las comparaciones con fusión de pesos y con BTX usando los mismos bloques (ver [De dónde viene y qué aporta](#de-dónde-viene-y-qué-aporta));
+- benchmarks externos más amplios, más rivales y evaluación humana. Las preguntas son sintéticas, generadas por un LLM a partir de literatura abierta.
 
 ## Crece por piezas
 
